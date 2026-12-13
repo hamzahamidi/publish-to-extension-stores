@@ -3,14 +3,19 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       store-actions:
         patterns: ['hamzahamidi/publish-to-*']
+      github-actions:
+        patterns: ['*']
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     ignore:
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
+    groups:
+      npm:
+        patterns: ['*']
