@@ -10,7 +10,70 @@ Each store needs a one-time setup that no API can do, the same as with the store
 - **Firefox Add-ons.** The add-on exists on addons.mozilla.org, and the package carries its ID in `browser_specific_settings.gecko.id`. See the Firefox action's [Before you start](https://github.com/hamzahamidi/publish-to-firefox-add-ons/blob/main/docs/publish.md#before-you-start).
 - **Microsoft Edge Add-ons.** The extension was published once through Partner Center, and you have its product ID, the GUID on its overview page. The API key expires after 72 days. See the Edge action's [Before you start](https://github.com/hamzahamidi/publish-to-edge-add-ons/blob/main/docs/publish.md#before-you-start) and [Rotating the API key](https://github.com/hamzahamidi/publish-to-edge-add-ons/blob/main/docs/credentials.md#rotating-the-api-key).
 - **Every store.** Raise `version` in `manifest.json` for every release.
-- **One writer per item.** Nothing else should upload to the same Chrome item, Firefox add-on or Edge product while a run is going: not the dashboards, not another workflow. The `extension-stores` concurrency group in the [quick start](../README.md#quick-start) keeps two releases of this workflow apart.
+- **One writer per item.** Nothing else should upload to the same Chrome item, Firefox add-on or Edge product while a run is going: not the dashboards, not another workflow. The `extension-stores` concurrency group in the [quick start](#the-full-workflow) keeps two releases of this workflow apart.
+
+## The full workflow
+
+```yaml
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # ... build dist/chrome/, dist/firefox/ and dist/edge/ ...
+      - run: |
+          (cd dist/chrome && zip -qr ../../chrome.zip .)
+          (cd dist/firefox && zip -qr ../../firefox.zip .)
+          (cd dist/edge && zip -qr ../../edge.zip .)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: |
+            chrome.zip
+            firefox.zip
+            edge.zip
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: extension-stores
+    permissions:
+      id-token: write
+    timeout-minutes: 75
+    concurrency:
+      group: extension-stores
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+      - uses: hamzahamidi/publish-to-extension-stores@v1
+        with:
+          chrome-workload-identity-provider: ${{ vars.CWS_WIF_PROVIDER }}
+          chrome-service-account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          chrome-publisher-id: your-publisher-id
+          chrome-item-id: abcdefghijklmnopabcdefghijklmnop
+          chrome-zip: chrome.zip
+          firefox-api-key: ${{ secrets.AMO_API_KEY }}
+          firefox-api-secret: ${{ secrets.AMO_API_SECRET }}
+          firefox-addon-id: my-extension@example.com
+          firefox-zip: firefox.zip
+          firefox-channel: listed
+          edge-api-key: ${{ secrets.EDGE_API_KEY }}
+          edge-client-id: ${{ secrets.EDGE_CLIENT_ID }}
+          edge-product-id: d34f98f5-f9b7-42b1-bebb-98707202b21d
+          edge-zip: edge.zip
+```
+
+The build runs in its own job without credentials. Add `dry-run: true` to the last step for a first run that uploads nothing. When one ZIP suits every browser, pass the same file to the three `*-zip` inputs; Firefox needs `browser_specific_settings.gecko.id` in its manifest.
 
 ## One or two stores
 
