@@ -14,11 +14,13 @@ Publish one extension release to the Chrome Web Store, Firefox Add-ons and Micro
 - **Short-lived Chrome token.** With Workload Identity Federation the action gets a 30-minute Google token itself. Firefox and Edge take their stores' API keys.
 - **Every option that shapes a release.** Signed CRX uploads and partial rollouts on Chrome, listed or unlisted Firefox versions with source code and notes, Edge drafts and certification notes, and one shared dry run.
 
-**One job holds every credential.** This action publishes to all three stores from one step in one job. Every credential you pass is present in that job, the AMO and Edge secrets live in the same environment as your Chrome route, and with Workload Identity Federation every step of the job, the Firefox and Edge actions included, can request the GitHub OIDC token that Google accepts for your Chrome item. The recommended setup is the three store actions in three jobs, each with its own environment that holds only its store's credential: see [Three separate jobs](#three-separate-jobs). Use this action when one approval and a shorter workflow matter more to you than keeping each store's credential away from the other stores' code.
+**One job holds every credential.** This action publishes to all three stores from one step in one job. Every credential you pass is present in that job, the AMO and Edge secrets live in the same environment as your Chrome route, and with Workload Identity Federation every step of the job, the Firefox and Edge actions included, can request the GitHub OIDC token that Google accepts for your Chrome item. The recommended setup is the three store actions in three jobs, each with its own environment that holds only its store's credential: see [Three separate jobs](docs/three-jobs.md). Use this action when one approval and a shorter workflow matter more to you than keeping each store's credential away from the other stores' code.
+
+Full guides are in [docs/](docs/README.md) and on the [documentation site](https://hamidihamza.com/extension-publishing/all-stores/).
 
 ## Quick start
 
-After the [one-time setup](#before-you-start) on each store and the [credentials](#credentials) in an `extension-stores` environment, add this workflow:
+After the [one-time setup](docs/publish.md#before-you-start) on each store and the [credentials](docs/credentials.md) in an `extension-stores` environment, add this workflow:
 
 ```yaml
 on:
@@ -91,230 +93,28 @@ Not affiliated with or endorsed by Google, Mozilla or Microsoft. Chrome Web Stor
 
 ## Before you start
 
-Each store needs a one-time setup that no API can do, the same as with the store actions:
-
-- **Chrome Web Store.** The item exists in the Developer Dashboard, with its Store listing and Privacy tabs filled out, and the publisher account has 2-step verification. See the Chrome action's [Before you start](https://github.com/hamzahamidi/publish-to-chrome-web-store#before-you-start).
-- **Firefox Add-ons.** The add-on exists on addons.mozilla.org, and the package carries its ID in `browser_specific_settings.gecko.id`. See the Firefox action's [Before you start](https://github.com/hamzahamidi/publish-to-firefox-add-ons#before-you-start).
-- **Microsoft Edge Add-ons.** The extension was published once through Partner Center, and you have its product ID, the GUID on its overview page. The API key expires after 72 days. See the Edge action's [Before you start](https://github.com/hamzahamidi/publish-to-edge-add-ons#before-you-start) and [Rotating the API key](https://github.com/hamzahamidi/publish-to-edge-add-ons#rotating-the-api-key).
-- **Every store.** Raise `version` in `manifest.json` for every release.
-- **One writer per item.** Nothing else should upload to the same Chrome item, Firefox add-on or Edge product while a run is going: not the dashboards, not another workflow. The `extension-stores` concurrency group in the quick start keeps two releases of this workflow apart.
+The extension must already exist in every store you publish to, every release needs a higher `version` in `manifest.json`, and only one writer should upload at a time. See [what each store needs](docs/publish.md#before-you-start).
 
 ## Credentials
 
-### One environment
-
-The job has one environment, so every store's credential lives in it. Create an environment named `extension-stores` with a required reviewer and a deployment rule that only allows your release tags, such as `v*`, then store the Firefox and Edge credentials as its secrets:
-
-```bash
-gh secret set AMO_API_KEY --env extension-stores --repo OWNER/REPO
-gh secret set AMO_API_SECRET --env extension-stores --repo OWNER/REPO
-gh secret set EDGE_API_KEY --env extension-stores --repo OWNER/REPO
-gh secret set EDGE_CLIENT_ID --env extension-stores --repo OWNER/REPO
-```
-
-- Use environment secrets, not repository secrets: anyone with write access can read repository secrets from a workflow on any branch.
-- Store each value as its own secret, never several values in one JSON secret. The runner prints a step's inputs before any action can mask them, and GitHub redacts values taken out of a structured secret poorly.
-- Pass the Edge client ID from a secret too. The runner lists a step's `with:` values at the top of its log and redacts only values that come from secrets.
-
-The AMO key and secret come from the [API Credentials page](https://addons.mozilla.org/developers/addon/api/key/) of the Developer Hub; see the Firefox action's [The credential](https://github.com/hamzahamidi/publish-to-firefox-add-ons#the-credential). The Edge API key and client ID come from Partner Center, Microsoft Edge, Publish API; see the Edge action's [Credentials](https://github.com/hamzahamidi/publish-to-edge-add-ons#credentials).
-
-### Chrome
-
-Pass exactly one of three credential forms. The action refuses a mix before any store runs.
-
-| Form | Inputs | What this action does | Your job needs |
-| --- | --- | --- | --- |
-| Workload Identity Federation (recommended) | `chrome-workload-identity-provider`, `chrome-service-account` | Runs `google-github-actions/auth` with the Chrome action's settings (access token, `chromewebstore` scope, 1800 s, no credentials file, no exported variables) and passes the token to the Chrome action | `permissions: id-token: write`, and the environment the provider condition names |
-| Access token | `chrome-access-token` | Passes it to the Chrome action | A step before this one that gets the token |
-| Refresh token | `chrome-client-id`, `chrome-client-secret`, `chrome-refresh-token` | Passes the three to the Chrome action, which exchanges them and masks the token it gets | Three secrets in `extension-stores` |
-
-**Workload Identity Federation.** Follow the Chrome action's [Setting up Workload Identity Federation](https://github.com/hamzahamidi/publish-to-chrome-web-store#setting-up-workload-identity-federation). Its provider condition restricts owner ID, repository ID and release tags, and ends in `assertion.environment == 'chrome-web-store'`. This job runs in `extension-stores`, so update the condition once. Set `OWNER_ID` and `REPO_ID` to the numeric IDs the first line prints, as in steps 1 and 4 of the Chrome setup:
-
-```bash
-gh api repos/OWNER/REPO --jq '"owner \(.owner.id), repository \(.id)"'
-OWNER_ID=12345678
-REPO_ID=987654321
-gcloud iam workload-identity-pools providers update-oidc github \
-  --location=global --workload-identity-pool=cws-publish \
-  --attribute-condition="assertion.repository_owner_id == '$OWNER_ID' && assertion.repository_id == '$REPO_ID' && assertion.ref_type == 'tag' && assertion.ref.startsWith('refs/tags/v') && assertion.environment == 'extension-stores'"
-```
-
-To avoid any Google Cloud change, run the publish job in your existing `chrome-web-store` environment instead and add the four AMO and Edge secrets there. It works at once, but the environment's name no longer says what it holds.
-
-The OIDC token describes the caller's job: its repository, owner, ref and environment. Nothing in it names this action, so the rest of the Chrome setup applies unchanged. The action checks for `permissions: id-token: write` before any store runs, because a composite action cannot request it.
-
-**Access token.** For a token with another lifetime, or from a service account key, get it in your own step and pass it in:
-
-```yaml
-      - id: auth
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
-          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-          access_token_lifetime: 3600s
-          create_credentials_file: false
-          export_environment_variables: false
-      - uses: hamzahamidi/publish-to-extension-stores@v1
-        with:
-          chrome-access-token: ${{ steps.auth.outputs.access_token }}
-          chrome-publisher-id: your-publisher-id
-          chrome-item-id: abcdefghijklmnopabcdefghijklmnop
-          chrome-zip: chrome.zip
-```
-
-A service account key is a long-lived JSON secret. This action never takes one as an input; with this form it stays in your own auth step.
-
-**Refresh token.** The refresh token is long-lived and can publish every item of the publisher, and here it sits in the same job as the AMO and Edge credentials. Prefer Workload Identity Federation.
-
-```yaml
-          chrome-client-id: ${{ secrets.CWS_CLIENT_ID }}
-          chrome-client-secret: ${{ secrets.CWS_CLIENT_SECRET }}
-          chrome-refresh-token: ${{ secrets.CWS_REFRESH_TOKEN }}
-```
+- <a id="one-environment"></a>[One environment](docs/credentials.md#one-environment): the `extension-stores` environment and its four secrets
+- [Chrome](docs/credentials.md#chrome): Workload Identity Federation (recommended), an access token or a refresh token
 
 ## Usage
 
-### One or two stores
-
-A store runs when any of its credential inputs is set. Leave out every input of a store you do not publish to:
-
-| Store | Runs when any of these is set |
-| --- | --- |
-| Chrome | `chrome-workload-identity-provider`, `chrome-service-account`, `chrome-access-token`, `chrome-client-id`, `chrome-client-secret`, `chrome-refresh-token` |
-| Firefox | `firefox-api-key`, `firefox-api-secret` |
-| Edge | `edge-api-key`, `edge-client-id` |
-
-"Any" rather than "all": a store with part of its credentials, such as a mistyped secret name that evaluates to an empty string, fails with a message naming the empty input instead of being skipped. For the same reason, the action fails when `chrome-item-id`, `firefox-addon-id` or `edge-product-id` is set while every credential input of that store is empty: that is most often a job without its `environment:`, or a secret missing from it. To switch a store off, remove its identifier together with its credentials.
-
-### Trying it first
-
-`dry-run: true` goes to every store action that runs. Each one checks its inputs and its package and reports what a real run would do, without uploading:
-
-| Store | What its dry run does |
-| --- | --- |
-| Chrome | Reads the package, gets the token and reads the item status, so it proves that the credentials can read the item |
-| Firefox | Runs every local check and every read (the site status, the add-on, your author role, the version and the upload list) and sends no POST or PATCH, so it proves that the credentials work |
-| Edge | Checks the inputs and the ZIP and sends nothing to Microsoft, so it proves nothing about the credentials |
-
-With Workload Identity Federation, the auth step still runs, because the Chrome dry run reads the store with the token. To start a dry run by hand, give the workflow a `workflow_dispatch` trigger with a boolean `dry-run` input, pass `dry-run: ${{ inputs.dry-run }}` to this action, and pick a release tag under "Use workflow from", because the environment admits only tag runs. A push run leaves the input empty, which means `false`.
-
-### Partial rollout on Chrome
-
-```yaml
-          chrome-deploy-percentage: 10
-```
-
-Google allows a rollout percentage only for items with more than 10,000 seven-day active users, and only upward. To raise the published version later, run the release again with `chrome-deploy-percentage: 50`: Chrome finds its version published and raises it (`chrome-result: raised`), while Firefox finds its version and ends `skipped`. Edge uploads again and fails with `InProgressSubmission` while its version is in certification (see [Re-running a release](#re-running-a-release)), so for a rollout change alone, prefer the Chrome action's `rollout-only` in its own job. See the Chrome action's [Partial rollout](https://github.com/hamzahamidi/publish-to-chrome-web-store#partial-rollout). `chrome-skip-review` and `chrome-block-on-warnings` pass the matching store options.
-
-### A signed CRX for Chrome
-
-For an item opted in to Verified CRX Uploads, sign in a job of its own, with the key in its own environment, and pass the CRX to `chrome-crx` instead of `chrome-zip`:
-
-```yaml
-  sign:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: crx-signing
-    permissions: {}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: extension
-      - id: sign
-        uses: hamzahamidi/publish-to-chrome-web-store/sign@v1
-        with:
-          zip: chrome.zip
-          private-key: ${{ secrets.CRX_PRIVATE_KEY }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: extension-crx
-          path: ${{ steps.sign.outputs.crx }}
-```
-
-The publish job then needs `sign` too, downloads `extension-crx` next to `extension`, and passes `chrome-crx: chrome.crx`. The signing key and the store credentials never share a job. See the Chrome action's [With Verified CRX Uploads](https://github.com/hamzahamidi/publish-to-chrome-web-store#with-verified-crx-uploads-optional).
-
-### Unlisted on Firefox
-
-`firefox-channel: unlisted` submits the version for signing for self-distribution. The run ends once AMO accepts the version. To wait for the signed file and download it, run the Firefox action with its `signed-xpi` input in a later job; see the Firefox action's [Unlisted, with the signed file](https://github.com/hamzahamidi/publish-to-firefox-add-ons#unlisted-with-the-signed-file).
-
-### A draft on Edge
-
-`edge-publish: false` uploads the ZIP into the Edge draft and submits nothing, so you can check it in Partner Center and publish there. See the Edge action's [Uploading a draft, publishing by hand](https://github.com/hamzahamidi/publish-to-edge-add-ons#uploading-a-draft-publishing-by-hand). `chrome-publish: false` does the same on Chrome. AMO has no drafts.
-
-### Notes for reviewers and testers
-
-```yaml
-          firefox-source: firefox-source.zip
-          firefox-release-notes: Adds a settings page.
-          firefox-approval-notes: npm ci && npm run build
-          edge-certification-notes: |
-            Test account: reviewer@example.com
-            Click the toolbar button.
-```
-
-See the Firefox action's [Source code and notes](https://github.com/hamzahamidi/publish-to-firefox-add-ons#source-code-and-notes) and the Edge action's [Notes for the certification testers](https://github.com/hamzahamidi/publish-to-edge-add-ons#notes-for-the-certification-testers).
-
-### Reading the outputs
-
-Outputs are set even when the step fails. Read them from a later step with `if: always()`:
-
-```yaml
-      - id: stores
-        uses: hamzahamidi/publish-to-extension-stores@v1
-        with:
-          firefox-api-key: ${{ secrets.AMO_API_KEY }}
-          firefox-api-secret: ${{ secrets.AMO_API_SECRET }}
-          firefox-addon-id: my-extension@example.com
-          firefox-zip: firefox.zip
-          firefox-channel: listed
-      - if: always() && steps.stores.outputs.firefox-edit-url != ''
-        env:
-          VERSION: ${{ steps.stores.outputs.firefox-version }}
-          STATE: ${{ steps.stores.outputs.firefox-state }}
-          EDIT_URL: ${{ steps.stores.outputs.firefox-edit-url }}
-        run: |
-          echo "Firefox $VERSION is $STATE on AMO: $EDIT_URL" >> "$GITHUB_STEP_SUMMARY"
-```
+- <a id="one-or-two-stores"></a>[One or two stores](docs/publish.md#one-or-two-stores): which inputs turn a store on
+- <a id="trying-it-first"></a>[Trying it first](docs/publish.md#trying-it-first): what a dry run proves on each store
+- <a id="partial-rollout-on-chrome"></a>[Partial rollout on Chrome](docs/publish.md#partial-rollout-on-chrome): submit to a share of users and raise it later
+- <a id="a-signed-crx-for-chrome"></a>[A signed CRX for Chrome](docs/publish.md#a-signed-crx-for-chrome): sign in a job of its own
+- <a id="unlisted-on-firefox"></a>[Unlisted on Firefox](docs/publish.md#unlisted-on-firefox): signing for self-distribution
+- <a id="a-draft-on-edge"></a>[A draft on Edge](docs/publish.md#a-draft-on-edge): upload without submitting
+- <a id="notes-for-reviewers-and-testers"></a>[Notes for reviewers and testers](docs/publish.md#notes-for-reviewers-and-testers): source code, release notes and certification notes
+- <a id="reading-the-outputs"></a>[Reading the outputs](docs/publish.md#reading-the-outputs): a later step with `if: always()`
 
 ## Failures and re-runs
 
-### One store fails
-
-The stores run in the order Chrome, Firefox, Edge. When one fails, the next ones still run, and the step fails at the end with one error naming the stores that failed. Each store's own error message stays on its own step in the log. The step summary holds a table with each store's outcome, result, state, version and, for Firefox, a link to the version's Developer Hub page.
-
-A failure of `google-github-actions/auth` counts as a Chrome failure: the Chrome action does not run, `chrome-outcome` is `failure`, and Firefox and Edge still run.
-
-Format errors in a store's inputs, such as a product ID that is not a GUID, are found by that store's action when its step runs. By then the stores before it have published. The action checks presence and combinations before any store runs; each store action checks the values.
-
-### Re-running a release
-
-A re-run of the job runs all three stores again:
-
-- Chrome finds its version in the store and ends `skipped`.
-- Firefox finds its version on AMO and ends `skipped`, completing the release notes if the first run stopped before them.
-- Edge uploads again and asks to publish. While its first submission is in certification, Microsoft answers `InProgressSubmission` and the step fails, or `NoModulesUpdated`, which ends `skipped`.
-
-To retry only the store that failed, run that store's action in a job of its own for this release, such as the matching job from [Three separate jobs](#three-separate-jobs) in a `workflow_dispatch` workflow, or wait until the Edge certification ends and re-run.
-
-If you prefer the "earlier submission is in certification" case green, set `continue-on-error: true` on the step and fail on anything else:
-
-```yaml
-      - id: stores
-        continue-on-error: true
-        uses: hamzahamidi/publish-to-extension-stores@v1
-        with:
-          # ... as in the quick start ...
-      - if: >-
-          steps.stores.outcome == 'failure' && !(
-            steps.stores.outputs.chrome-outcome != 'failure' &&
-            steps.stores.outputs.firefox-outcome != 'failure' &&
-            steps.stores.outputs.edge-error-code == 'InProgressSubmission')
-        run: exit 1
-```
-
-The price is the one the Edge action's [Re-running a release](https://github.com/hamzahamidi/publish-to-edge-add-ons#re-running-a-release) states: a newer version held back by an older review also ends green, and it waits in the draft until someone publishes it.
+- <a id="one-store-fails"></a>[One store fails](docs/failures-and-reruns.md#one-store-fails): the others still run, and the step fails at the end
+- <a id="re-running-a-release"></a>[Re-running a release](docs/failures-and-reruns.md#re-running-a-release): Chrome and Firefox skip a version already there; Edge can fail with `InProgressSubmission`
 
 ## Inputs
 
@@ -377,10 +177,10 @@ Four store inputs and one output stay out, because they act on a version that is
 
 | Store input or output | Why it stays out | Where to use it |
 | --- | --- | --- |
-| Chrome input `rollout-only` | Raises the rollout of the published version without uploading anything: an operation on a version already out | The Chrome action in its own job; see [Partial rollout](https://github.com/hamzahamidi/publish-to-chrome-web-store#partial-rollout) |
-| Firefox input `wait` | Holds the step until AMO signs or rejects the version, up to 360 minutes | The Firefox action in a later job; see [After a listed submission](https://github.com/hamzahamidi/publish-to-firefox-add-ons#after-a-listed-submission) |
+| Chrome input `rollout-only` | Raises the rollout of the published version without uploading anything: an operation on a version already out | The Chrome action in its own job; see [Partial rollout](https://github.com/hamzahamidi/publish-to-chrome-web-store/blob/main/docs/partial-rollout.md) |
+| Firefox input `wait` | Holds the step until AMO signs or rejects the version, up to 360 minutes | The Firefox action in a later job; see [After a listed submission](https://github.com/hamzahamidi/publish-to-firefox-add-ons/blob/main/docs/publish.md#after-a-listed-submission) |
 | Firefox input `wait-timeout` | Applies only with `wait` or `signed-xpi` | Same |
-| Firefox input `signed-xpi` | Unlisted only: waits for signing, then downloads the signed file | The Firefox action in its own job; see [Unlisted, with the signed file](https://github.com/hamzahamidi/publish-to-firefox-add-ons#unlisted-with-the-signed-file) |
+| Firefox input `signed-xpi` | Unlisted only: waits for signing, then downloads the signed file | The Firefox action in its own job; see [Unlisted, with the signed file](https://github.com/hamzahamidi/publish-to-firefox-add-ons/blob/main/docs/unlisted.md) |
 | Firefox output `signed-xpi` | Always empty without the `signed-xpi` input | Same |
 
 ## Outputs
@@ -406,150 +206,15 @@ The `*-outcome` outputs are GitHub's step outcomes. `skipped` there means the st
 
 ## What it does
 
-| Step | Runs when | Does |
-| --- | --- | --- |
-| 1. Check which stores run | Always | Checks presence and combinations of the inputs, decides which stores run, and stops the run with every problem it found |
-| 2. Chrome token through Workload Identity Federation | Chrome runs with the Workload Identity inputs | `google-github-actions/auth` with the Chrome action's settings |
-| 3. Chrome Web Store | Chrome runs and step 2 did not fail | The Chrome action |
-| 4. Firefox Add-ons | Firefox runs | The Firefox action, even when Chrome failed |
-| 5. Microsoft Edge Add-ons | Edge runs | The Edge action, even when Chrome or Firefox failed |
-| 6. Report each store | Step 1 passed | Writes one log line per store and the summary table, and fails when a store failed |
-
-A failed store does not skip the ones after it: each later step runs when the condition in its row holds, unless step 1 failed or the workflow was cancelled. Edge runs last because it takes longest.
-
-What this action adds to the store actions is two small scripts, `scripts/preflight.mjs` and `scripts/report.mjs`, with no dependencies. The first reads only `true` or `false` for each input it checks, plus the `dry-run` value, and whether `ACTIONS_ID_TOKEN_REQUEST_URL` is set, which tells it that the job can request an OIDC token. The second reads only step outcomes and store outputs. Neither reads a credential value, and neither sends a request. With `id-token: write` the runner gives every `run:` step, these two included, `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`; the scripts read only whether the URL is set. No input reaches a `run:` script through an expression.
+It checks which stores run, gets the Chrome token when asked, runs the Chrome, Firefox and Edge actions in that order, and reports each one. See [the six steps](docs/how-it-works.md#what-it-does).
 
 ## Three separate jobs
 
-The recommended setup keeps each store's credential in its own job and environment. Give each environment a required reviewer and a deployment rule that only allows your release tags:
-
-- `chrome-web-store` for Chrome, as the Chrome action's [Setting up Workload Identity Federation](https://github.com/hamzahamidi/publish-to-chrome-web-store#setting-up-workload-identity-federation) creates it. Its provider condition must name `chrome-web-store`: if you applied the `extension-stores` update under [Chrome](#chrome), run that `gcloud` command again with `chrome-web-store` in its place.
-- `firefox-add-ons` for Firefox, holding `AMO_API_KEY` and `AMO_API_SECRET`. See the Firefox action's [The credential](https://github.com/hamzahamidi/publish-to-firefox-add-ons#the-credential).
-- `edge-add-ons` for Edge, holding `EDGE_API_KEY` and `EDGE_CLIENT_ID`. See the Edge action's [Credentials](https://github.com/hamzahamidi/publish-to-edge-add-ons#credentials).
-
-```yaml
-on:
-  push:
-    tags: ['v*']
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      # ... build dist/chrome/, dist/firefox/ and dist/edge/ ...
-      - run: |
-          (cd dist/chrome && zip -qr ../../chrome.zip .)
-          (cd dist/firefox && zip -qr ../../firefox.zip .)
-          (cd dist/edge && zip -qr ../../edge.zip .)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: extension
-          path: |
-            chrome.zip
-            firefox.zip
-            edge.zip
-
-  chrome:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: chrome-web-store
-    permissions:
-      id-token: write
-    concurrency:
-      group: chrome-web-store
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: extension
-      - id: auth
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
-          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-          access_token_lifetime: 1800s
-          create_credentials_file: false
-          export_environment_variables: false
-      - uses: hamzahamidi/publish-to-chrome-web-store@v1
-        with:
-          access-token: ${{ steps.auth.outputs.access_token }}
-          publisher-id: your-publisher-id
-          item-id: abcdefghijklmnopabcdefghijklmnop
-          zip: chrome.zip
-
-  firefox:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: firefox-add-ons
-    permissions: {}
-    concurrency:
-      group: firefox-add-ons
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: extension
-      - uses: hamzahamidi/publish-to-firefox-add-ons@v1
-        with:
-          api-key: ${{ secrets.AMO_API_KEY }}
-          api-secret: ${{ secrets.AMO_API_SECRET }}
-          addon-id: my-extension@example.com
-          zip: firefox.zip
-          channel: listed
-
-  edge:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: edge-add-ons
-    permissions: {}
-    timeout-minutes: 40
-    concurrency:
-      group: edge-add-ons
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: extension
-      - uses: hamzahamidi/publish-to-edge-add-ons@v1
-        with:
-          api-key: ${{ secrets.EDGE_API_KEY }}
-          client-id: ${{ secrets.EDGE_CLIENT_ID }}
-          product-id: d34f98f5-f9b7-42b1-bebb-98707202b21d
-          zip: edge.zip
-```
-
-| | This action, one job | The store actions, three jobs |
-| --- | --- | --- |
-| Jobs after the build | 1 | 3 |
-| Environments and approvals | 1 environment, 1 approval | 3 environments, 3 approvals (a reviewer can approve several at once) |
-| Who can read each credential | Every step of the job: the three store actions, auth, and this action's scripts (which read only presence flags) | Only the steps of that store's job |
-| Who can request an OIDC token Google accepts | Every step of the job | Only the Chrome job |
-| Where the AMO and Edge secrets live | The environment the Workload Identity condition names | Their own environments |
-| One store fails | The others still run; the step fails at the end | The other jobs are unaffected; each job has its own status |
-| Re-running after a failure | Re-runs all three: Chrome and Firefox end `skipped`, Edge can fail with `InProgressSubmission` | "Re-run failed jobs" repeats only the store that failed |
-| Time | The sum of the three, about 70 minutes at worst | The longest one, since the jobs run in parallel |
-| Concurrency and time limit | One group and one limit for all three | One per store |
-| Store options | Every submission input; not Chrome `rollout-only` or the Firefox waits | Every input of every store action |
-| Version pins in your workflow | One: this action, which fixes the four inner pins | Three store actions plus `google-github-actions/auth` |
-| A store action fix reaches you | After a release of this action | When the store action is released |
-| Logs | One job log, one step group per store | One log per store |
-| Workflow size | One publish job, about 30 lines | Three publish jobs, about 70 lines |
+The recommended setup keeps each store's credential in its own job and environment. See [the full workflow and a comparison](docs/three-jobs.md).
 
 ## Trust and security
 
-- **Pinned by commit.** Every action this one runs is pinned to the full commit SHA of a release, listed under [Versions](#versions). A tag moved on another repository does not change what runs.
-- **No credential in this action's code.** The two scripts read presence flags, outcomes and store outputs, never a credential value. The credentials go only to the `with:` of the store actions and of `google-github-actions/auth`.
-- **Masking.** Each store action masks its credentials before its first log line, and `google-github-actions/auth` masks the token it mints. The token reaches only the Chrome action's input, never an output. Secrets forwarded through this action's inputs stay redacted in the log, because the runner redacts every job secret wherever it appears.
-- **Requests.** Each store action lists every request it makes: [Chrome](https://github.com/hamzahamidi/publish-to-chrome-web-store#every-request-the-action-makes), [Firefox](https://github.com/hamzahamidi/publish-to-firefox-add-ons#every-request-the-action-makes), [Edge](https://github.com/hamzahamidi/publish-to-edge-add-ons#every-request-the-action-makes). This action makes none.
-- **The OIDC token.** `id-token: write` covers the whole job, so every step of it could request a GitHub OIDC token: the Firefox and Edge actions, and every `run:` step, this action's two scripts included, which get `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` from the runner. Neither store action requests one, and the scripts read only whether the URL is set. The Workload Identity condition decides what Google accepts; see [Three separate jobs](#three-separate-jobs) to keep that token out of reach of the other stores' code.
-- **Store output values are data.** A version comes from a manifest inside the package. The report step joins line breaks and defuses workflow commands before printing a value, and escapes table syntax and HTML in the step summary.
+Every action this one runs is pinned to a full commit SHA. Its own two scripts never read a credential and send no request. One job holds every credential you pass. See [the details](docs/trust-and-security.md).
 
 ## Versions
 
@@ -574,44 +239,17 @@ Use `@v1`, which follows the newest immutable `1.x.y` release. Where your organi
 
 ## Limits
 
-- One job and one environment for every store, with the consequences under [Three separate jobs](#three-separate-jobs).
-- The stores run one after another. The worst case is about 70 minutes: Chrome about 15, Firefox about 22 and Edge about 32. Normal runs take a few minutes. Composite steps have no `timeout-minutes`, so the job's limit is the only one; the quick start sets 75.
-- Paths are relative to the workspace. `working-directory` does not apply to actions, and a job's `defaults.run.working-directory` applies only to `run:` steps.
-- `node` must be on the runner's `PATH`, version 18 or later, for the two scripts. GitHub-hosted runners have it. On a self-hosted runner without it, the first step fails and no store runs; add `actions/setup-node` before this action. The store actions themselves run on the runner's own Node.
-- No Chrome `rollout-only` and no Firefox waits or signed file download; see [What it leaves to the store actions](#what-it-leaves-to-the-store-actions).
-- No Safari, Opera add-ons or other stores. Brave, Opera and Vivaldi users can install from the Chrome Web Store.
-- One set of credentials per store. To publish two Chrome items, use two steps.
-- Everything each store cannot do applies here: see the Limits sections of the [Chrome](https://github.com/hamzahamidi/publish-to-chrome-web-store#limits), [Firefox](https://github.com/hamzahamidi/publish-to-firefox-add-ons#limits) and [Edge](https://github.com/hamzahamidi/publish-to-edge-add-ons#limits) actions.
+The stores run one after another, in one job and one environment, with one set of credentials per store. See [all limits](docs/how-it-works.md#limits).
 
 ## FAQ
 
-### Do I need all three stores?
-
-No. A store runs only when its credential inputs are set. With one store, its own action is the simpler choice.
-
-### Does it store a secret?
-
-No. It passes your secrets to the store actions for one run and stores none. It writes only step outputs and the step summary, and neither holds a credential. With Workload Identity Federation, Chrome needs no stored secret at all.
-
-### Is a re-run safe?
-
-Yes for Chrome and Firefox, which skip a version already in the store. Edge uploads again and, while the first submission is in certification, fails with `InProgressSubmission` without cancelling anything. See [Re-running a release](#re-running-a-release).
-
-### Can I pin a store action version myself?
-
-No. This action fixes the four inner versions. To choose them yourself, use the store actions in [three separate jobs](#three-separate-jobs).
-
-### Why not a reusable workflow?
-
-A reusable workflow could give each store its own job and environment, but it cannot be listed on the GitHub Marketplace. The three-job workflow above gives the same isolation with the store actions directly.
-
-### Does it need Google Cloud?
-
-Only for the Chrome Workload Identity Federation form. The access token and refresh token forms, Firefox and Edge need none.
-
-### Is it made by Google, Mozilla or Microsoft?
-
-No.
+- <a id="do-i-need-all-three-stores"></a>[Do I need all three stores?](docs/faq.md#do-i-need-all-three-stores)
+- <a id="does-it-store-a-secret"></a>[Does it store a secret?](docs/faq.md#does-it-store-a-secret)
+- <a id="is-a-re-run-safe"></a>[Is a re-run safe?](docs/faq.md#is-a-re-run-safe)
+- <a id="can-i-pin-a-store-action-version-myself"></a>[Can I pin a store action version myself?](docs/faq.md#can-i-pin-a-store-action-version-myself)
+- <a id="why-not-a-reusable-workflow"></a>[Why not a reusable workflow?](docs/faq.md#why-not-a-reusable-workflow)
+- <a id="does-it-need-google-cloud"></a>[Does it need Google Cloud?](docs/faq.md#does-it-need-google-cloud)
+- <a id="is-it-made-by-google-mozilla-or-microsoft"></a>[Is it made by Google, Mozilla or Microsoft?](docs/faq.md#is-it-made-by-google-mozilla-or-microsoft)
 
 ## Development
 
