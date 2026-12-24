@@ -57,7 +57,7 @@ function outputYaml(store: Store, name: string, output: YamlMap): string {
   return [`  ${store}-${name}:`, `    description: ${quote(outputDescription(store, name, output))}`, `    value: \${{ steps.${store}.outputs.${name} }}`].join('\n');
 }
 
-const EXCLUSION_HINT = 'or add it to EXCLUDED in test/exclusions.ts, with the reason in the README table "What it leaves to the store actions"';
+const EXCLUSION_HINT = 'or add it to EXCLUDED in test/exclusions.ts, with the reason in the docs/how-it-works.md table "What it leaves to the store actions"';
 
 describe('parity with the pinned store actions', () => {
   const mappedInputs: string[] = [];

@@ -106,15 +106,14 @@ describe('action.yml', () => {
   });
 });
 
-const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
 const docs = readdirSync(join(ROOT, 'docs')).filter((file) => file.endsWith('.md')).map((file) => `docs/${file}`);
 const guides = ['README.md', ...docs].map((file) => readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '\n')).join('\n');
 const inputs = map(action.inputs, 'inputs');
 
-function section(heading: string): string {
-  const lines = readme.split('\n');
+function section(heading: string, file = 'README.md'): string {
+  const lines = readFileSync(join(ROOT, file), 'utf8').split(/\r?\n/);
   const start = lines.indexOf(`## ${heading}`);
-  assert.ok(start >= 0, `README has no "## ${heading}" section`);
+  assert.ok(start >= 0, `${file} has no "## ${heading}" section`);
   const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
   return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
 }
@@ -131,7 +130,7 @@ function tableRows(markdown: string): string[][] {
 
 const codeNames = (markdown: string) => tableRows(markdown).map((row) => /^`([\w-]+)`$/.exec(row[0] ?? '')?.[1]).filter((name): name is string => Boolean(name));
 
-describe('README', () => {
+describe('README and guides', () => {
   it('lists every input once in the inputs tables', () => {
     const names = codeNames(section('Inputs'));
     assert.deepEqual([...names].sort(), Object.keys(inputs).sort());
@@ -143,7 +142,7 @@ describe('README', () => {
   });
 
   it('lists every store input and output left out, once', () => {
-    const rows = tableRows(section('What it leaves to the store actions')).map((row) => row[0] ?? '');
+    const rows = tableRows(section('What it leaves to the store actions', 'docs/how-it-works.md')).map((row) => row[0] ?? '');
     const expected = Object.entries(EXCLUDED).flatMap(([store, { inputs: excludedInputs, outputs: excludedOutputs }]) => {
       const title = store[0]!.toUpperCase() + store.slice(1);
       return [...excludedInputs.map((name) => `${title} input \`${name}\``), ...excludedOutputs.map((name) => `${title} output \`${name}\``)];
@@ -153,7 +152,7 @@ describe('README', () => {
 
   it('names the pinned version and commit of every inner action', () => {
     const pins = readPins(source);
-    const rows = tableRows(section('Versions')).filter((row) => row[0]?.startsWith('['));
+    const rows = tableRows(section('What this release runs', 'docs/versions.md')).filter((row) => row[0]?.startsWith('['));
     assert.deepEqual(
       rows.map((row) => row.join(' | ')),
       pins.map((pin) => `[${pin.repository}](https://github.com/${pin.repository}) | ${pin.version} | \`${pin.ref}\``),

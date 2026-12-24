@@ -7,6 +7,7 @@ Guides for [publish-to-extension-stores](../README.md), a GitHub Action that pub
 - [Three separate jobs](three-jobs.md): the recommended setup: one job and one environment per store, compared with the one-step action.
 - [Failures and re-runs](failures-and-reruns.md): what happens when one store fails, and what a re-run does on each store.
 - [How the all-stores action works](how-it-works.md): the six steps of a run and the limits of publishing from one job.
+- [Versions of the all-stores action](versions.md): the store action versions this release runs, and how its own version moves.
 - [Trust and security of the all-stores action](trust-and-security.md): pinned actions, masking, requests and who can reach the OIDC token.
 - [All-stores publishing FAQ](faq.md): short answers about choosing stores, stored secrets, re-runs and pinned versions.
 
