@@ -1,24 +1,29 @@
 # Publish to Extension Stores
 
-Publish one extension release to the Chrome Web Store, Firefox Add-ons and Microsoft Edge Add-ons from one GitHub Actions step.
+Publish one extension release to any of the Chrome Web Store, Firefox Add-ons and Microsoft Edge Add-ons, from one GitHub Actions step.
 
 ### [Documentation website](https://hamidihamza.com/extension-publishing/all-stores/)
-
-Start here: [set up the credentials for your stores](https://hamidihamza.com/extension-publishing/all-stores/credentials/), then [copy the release workflow](https://hamidihamza.com/extension-publishing/all-stores/publish/#the-full-workflow).
 
 [![CI](https://github.com/hamzahamidi/publish-to-extension-stores/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzahamidi/publish-to-extension-stores/actions/workflows/ci.yml)
 [![GitHub Marketplace](https://img.shields.io/github/v/release/hamzahamidi/publish-to-extension-stores?label=Marketplace&logo=github)](https://github.com/marketplace/actions/publish-to-extension-stores)
 [![license](https://img.shields.io/github/license/hamzahamidi/publish-to-extension-stores)](LICENSE)
 
-- **One step, three stores.** It runs the [Chrome](https://github.com/hamzahamidi/publish-to-chrome-web-store), [Firefox](https://github.com/hamzahamidi/publish-to-firefox-add-ons) and [Edge](https://github.com/hamzahamidi/publish-to-edge-add-ons) actions, each pinned to a commit.
-- **One failure does not stop the others.** The remaining stores still run, then the step fails and reports each result.
-- **Checks before any store runs.** Missing inputs or conflicting Chrome credentials stop the run. Each store checks its own values when its turn comes.
+- **Only the stores you use.** Leave out a store's inputs to skip it.
+- **One failure does not stop the others.** Once the inputs pass the first checks, every store runs. The step reports each result, and fails if any store failed.
+- **Built on three actions.** It runs the [Chrome](https://github.com/hamzahamidi/publish-to-chrome-web-store), [Firefox](https://github.com/hamzahamidi/publish-to-firefox-add-ons) and [Edge](https://github.com/hamzahamidi/publish-to-edge-add-ons) actions, each pinned to a commit.
 
-**One job holds every credential you pass.** With GitHub OIDC for Chrome, every step of that job can also request the OIDC token. The recommended setup is [three separate jobs](https://hamidihamza.com/extension-publishing/all-stores/three-jobs/), which keep the stores apart. Use this action when one approval and a shorter workflow matter more to you.
+**Is this the right action?** Use it when one approval and a shorter workflow matter most. One job then holds every credential you pass, and with GitHub OIDC for Chrome, every step of that job can request the OIDC token. To keep the stores apart, use [three separate jobs](https://hamidihamza.com/extension-publishing/all-stores/three-jobs/), the recommended setup.
 
 ## Quick start
 
-The extension must already exist in each store. [Store the credentials](https://hamidihamza.com/extension-publishing/all-stores/credentials/) in an `extension-stores` environment, then add this job to a workflow that runs when you push a release tag:
+1. **Check each store.** The extension must already exist in every store you use, and Edge needs one published version. See the [requirements](https://hamidihamza.com/extension-publishing/all-stores/publish/#before-you-start).
+2. **Set up the credentials.** Follow the [credentials guide](https://hamidihamza.com/extension-publishing/all-stores/credentials/) to create an `extension-stores` environment. For Chrome with OIDC, the Google setup must name `extension-stores` too, or Google rejects the run. The guide shows the command.
+3. **Add the workflow.** Copy the [full workflow](https://hamidihamza.com/extension-publishing/all-stores/publish/#the-full-workflow) to `.github/workflows/publish.yml`. Add your build commands and replace the store IDs. For a store you skip, remove its inputs, its `zip` command and its artifact path.
+4. **Release.** Raise `version` in `manifest.json`, commit, and push a tag such as `v1.2.3`. Approve the job if GitHub asks.
+
+To test first, add `dry-run: true` to the last step. A [dry run](https://hamidihamza.com/extension-publishing/all-stores/publish/#trying-it-first) uploads nothing. It checks the Chrome and Firefox credentials, but not the Edge ones.
+
+The publish job in that workflow:
 
 ```yaml
 publish:
@@ -52,8 +57,6 @@ publish:
         edge-product-id: d34f98f5-f9b7-42b1-bebb-98707202b21d
         edge-zip: edge.zip
 ```
-
-The ZIPs come from a separate `build` job: copy the [full workflow](https://hamidihamza.com/extension-publishing/all-stores/publish/#the-full-workflow). To skip a store, leave out its inputs and its ZIP in the `build` job. For a first run that uploads nothing, add `dry-run: true` to the last step.
 
 ## Inputs
 
