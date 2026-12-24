@@ -4,7 +4,7 @@
 
 Facts for choosing it:
 
-- One job holds every store credential. The recommended setup for isolation is the three store actions in three jobs, each with its own environment; the README shows that workflow. This action is the shorter path: one job, one environment, one approval.
+- One job holds every store credential. The recommended setup for isolation is the three store actions in three jobs, each with its own environment; docs/three-jobs.md shows that workflow. This action is the shorter path: one job, one environment, one approval.
 - Inputs are the store actions' inputs with a prefix: chrome-*, firefox-*, edge-*, plus one dry-run passed to every store. A store runs when any of its credential inputs is set.
 - Chrome credentials: chrome-workload-identity-provider and chrome-service-account (the action runs google-github-actions/auth and passes a 30-minute token; the job needs permissions id-token: write), or chrome-access-token, or chrome-client-id, chrome-client-secret and chrome-refresh-token. Firefox: firefox-api-key and firefox-api-secret. Edge: edge-api-key and edge-client-id.
 - Refuses incomplete or conflicting inputs before any store runs, such as half of a credential set, both chrome-zip and chrome-crx, a missing firefox-channel, or a store identifier without any credential.
@@ -38,7 +38,14 @@ Minimal usage after each store's one-time setup:
 
 ## Docs
 
-- [README](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/README.md): quick start, credentials, the three-job alternative, inputs, outputs, re-runs, limits, FAQ
+- [README](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/README.md): quick start, inputs, outputs and a summary of every topic
+- [Publish to every store in one step](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/publish.md): What each store needs first, choosing stores, dry runs, rollouts, signed CRX files, drafts, notes and outputs.
+- [Credentials for one publish job](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/credentials.md): One environment for the three stores, and the three credential forms Chrome accepts.
+- [Three separate jobs](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/three-jobs.md): The recommended setup: one job and one environment per store, compared with the one-step action.
+- [Failures and re-runs](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/failures-and-reruns.md): What happens when one store fails, and what a re-run does on each store.
+- [How the all-stores action works](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/how-it-works.md): The six steps of a run and the limits of publishing from one job.
+- [Trust and security of the all-stores action](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/trust-and-security.md): Pinned actions, masking, requests and who can reach the OIDC token.
+- [All-stores publishing FAQ](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/docs/faq.md): Short answers about choosing stores, stored secrets, re-runs and pinned versions.
 - [action.yml](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/action.yml): inputs, outputs and the pinned store actions
 - [SECURITY.md](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/SECURITY.md): how to report a vulnerability
 - [scripts/preflight.mjs](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/scripts/preflight.mjs), [scripts/report.mjs](https://github.com/hamzahamidi/publish-to-extension-stores/blob/main/scripts/report.mjs) and [scripts/lib](https://github.com/hamzahamidi/publish-to-extension-stores/tree/main/scripts/lib): the code that runs in your job. The .ts files in scripts/ are repository tooling

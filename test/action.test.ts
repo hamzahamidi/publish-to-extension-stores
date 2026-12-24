@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { FLAGS } from '../scripts/lib/preflight.mjs';
@@ -107,6 +107,8 @@ describe('action.yml', () => {
 });
 
 const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
+const docs = readdirSync(join(ROOT, 'docs')).filter((file) => file.endsWith('.md')).map((file) => `docs/${file}`);
+const guides = ['README.md', ...docs].map((file) => readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '\n')).join('\n');
 const inputs = map(action.inputs, 'inputs');
 
 function section(heading: string): string {
@@ -161,17 +163,17 @@ describe('README', () => {
     for (const pin of pins) assert.ok(newest.includes(pin.version.slice(1)), `the newest CHANGELOG entry does not name ${pin.repository} ${pin.version}`);
   });
 
-  it('uses only declared inputs and outputs in its examples', () => {
-    const blocks = [...readme.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
+  it('uses only declared inputs and outputs in its examples and in docs', () => {
+    const blocks = [...guides.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
     for (const block of blocks.filter((each) => !/uses: hamzahamidi\/publish-to-(chrome|firefox|edge)/.test(each) || each.includes('publish-to-extension-stores'))) {
-      for (const [, name] of block.matchAll(/^\s+((?:chrome|firefox|edge)-[\w-]+|dry-run):/gm)) assert.ok(inputs[name!], `README example uses undeclared input ${name}`);
+      for (const [, name] of block.matchAll(/^\s+((?:chrome|firefox|edge)-[\w-]+|dry-run):/gm)) assert.ok(inputs[name!], `an example uses undeclared input ${name}`);
     }
-    for (const [, name] of readme.matchAll(/steps\.stores\.outputs\.([\w-]+)/g)) assert.ok(outputs[name!], `README uses undeclared output ${name}`);
+    for (const [, name] of guides.matchAll(/steps\.stores\.outputs\.([\w-]+)/g)) assert.ok(outputs[name!], `a guide uses undeclared output ${name}`);
   });
 });
 
 describe('writing rules', () => {
-  const files = ['README.md', 'CHANGELOG.md', 'SECURITY.md', 'llms.txt', 'action.yml'];
+  const files = ['README.md', ...docs, 'CHANGELOG.md', 'SECURITY.md', 'llms.txt', 'action.yml'];
   const banned = /\b(ensur\w*|leverag\w*|comprehensive\w*|robust\w*|seamless\w*|optimi[sz]\w*|overall|ultimately|additionally|furthermore|moreover|untested|best effort|not verified)\b/i;
 
   for (const file of files) {
